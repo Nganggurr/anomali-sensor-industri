@@ -5,7 +5,7 @@ import streamlit as st
 
 import anomaly as A
 
-st.set_page_config(page_title="Deteksi Anomali Sensor Industri", page_icon="📟", layout="wide")
+st.set_page_config(page_title="Deteksi Anomali Sensor Industri", page_icon="", layout="wide")
 
 # Palet terang: satu aksen biru yang tenang, merah hanya untuk alarm, kuning hanya untuk window label.
 BG, SURFACE, LINE = "#FFFFFF", "#F6F8FA", "#E3E8EE"
