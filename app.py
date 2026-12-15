@@ -166,7 +166,6 @@ events = A.build_events(pred, scores, thr, df, feats)
 # ---------- Header ----------
 head_slot.markdown(f"""
 <div class="title">Deteksi Anomali Sensor Industri</div>
-<div class="sub">Proyek Akhir Machine Learning No. 22 · Maulana Yoga Syahputra</div>
 <div class="meta">
   <span>Sumber<b>{src}</b></span>
   <span>Model<b>{model}</b></span>
