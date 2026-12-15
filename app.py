@@ -76,10 +76,15 @@ def kpi(col, label, value, color=TEXT):
                  unsafe_allow_html=True)
 
 
-def segments(labels):
-    """Daftar (awal, akhir) indeks untuk setiap blok label anomali berurutan."""
-    d = np.diff(np.r_[0, np.asarray(labels).astype(int), 0])
-    return list(zip(np.where(d == 1)[0], np.where(d == -1)[0] - 1))
+def fmt_dur(td):
+    if pd.isna(td):
+        return "-"
+    d, rem = divmod(int(td.total_seconds() // 60), 1440)
+    h, mn = divmod(rem, 60)
+    parts = ([f"{d} hari"] if d else []) + ([f"{h} jam"] if h else [])
+    if mn or not parts:
+        parts.append(f"{mn} mnt")
+    return " ".join(parts)
 
 
 def style(fig, height):
@@ -149,7 +154,14 @@ thr = float(np.percentile(scores, pct))
 if y is not None and y.sum() > 0 and st.sidebar.button("Pakai threshold F1 terbaik"):
     thr = A.best_f1_threshold(y, scores)
     st.sidebar.success(f"Threshold F1 terbaik: {thr:.4f}")
-pred = (scores >= thr).astype(int)
+
+st.sidebar.header("Kejadian")
+min_len = st.sidebar.slider("Durasi minimum (titik)", 1, 20, 1,
+                            help="Lonjakan yang lebih pendek dari ini diabaikan. Cara cepat mengurangi false alarm.")
+max_gap = st.sidebar.slider("Gabungkan jika jeda (titik)", 0, 20, 0,
+                            help="Dua anomali yang berdekatan dianggap satu kejadian.")
+pred = A.clean_predictions((scores >= thr).astype(int), min_len, max_gap)
+events = A.build_events(pred, scores, thr, df, feats)
 
 # ---------- Header ----------
 head_slot.markdown(f"""
@@ -160,13 +172,14 @@ head_slot.markdown(f"""
   <span>Model<b>{model}</b></span>
   <span>Jendela<b>{window} titik</b></span>
   <span>Threshold<b>persentil {pct:g}</b></span>
+  <span>Kejadian<b>{len(events)}</b></span>
 </div>
 """, unsafe_allow_html=True)
 
 # ---------- Metrik ----------
 has_labels = y is not None and y.sum() > 0
 if has_labels:
-    m, pred = A.evaluate(y, scores, thr)
+    m, _ = A.evaluate(y, scores, thr, pred)
     c = st.columns(5)
     kpi(c[0], "Jumlah titik data", fmt_int(len(df)))
     kpi(c[1], "Ditandai anomali", fmt_int(pred.sum()), ALARM)
@@ -183,11 +196,11 @@ else:
 st.write("")
 
 # ---------- Grafik ----------
-tab1, tab2, tab3 = st.tabs(["Deret waktu", "Skor anomali", "Analisis false alarm"])
+tab1, tab2, tab_ev, tab3 = st.tabs(["Deret waktu", "Skor anomali", "Kejadian anomali", "Analisis false alarm"])
 with tab1:
     fig = go.Figure()
     if has_labels:
-        for s, e in segments(y)[:60]:
+        for s, e in A.segments(y)[:60]:
             fig.add_vrect(x0=df["timestamp"].iloc[s], x1=df["timestamp"].iloc[e],
                           fillcolor=AMBER, opacity=0.20, line_width=0, layer="below")
         fig.add_scatter(x=[df["timestamp"].iloc[0]], y=[None], mode="markers", name="Window anomali (label)",
@@ -208,6 +221,47 @@ with tab2:
                    annotation_text="threshold", annotation_font_color=ALARM)
     fig2.update_xaxes(type="date")
     st.plotly_chart(style(fig2, 400), use_container_width=True, theme=None)
+with tab_ev:
+    k = st.columns(3)
+    kpi(k[0], "Kejadian anomali", fmt_int(len(events)))
+    kpi(k[1], "Tingkat kritis", fmt_int((events["Tingkat"] == "Kritis").sum()), ALARM)
+    kpi(k[2], "Durasi terlama", fmt_dur(events["Durasi"].max() if len(events) else pd.NaT))
+    if has_labels:
+        em = A.event_metrics(y, pred, df["timestamp"])
+        st.write("")
+        k2 = st.columns(3)
+        kpi(k2[0], "Window label tertangkap", f"{em['hit']}/{em['windows']}")
+        kpi(k2[1], "Rata-rata keterlambatan", fmt_dur(em["mean_delay"]) if em["mean_delay"] is not None else "-")
+        kpi(k2[2], "Kejadian di luar label", fmt_int(em["false_events"]), ALARM)
+    st.write("")
+    if events.empty:
+        st.info("Tidak ada kejadian pada pengaturan saat ini. Turunkan persentil threshold atau durasi minimum.")
+    else:
+        st.dataframe(events.drop(columns=["_s", "_e"]).assign(Durasi=events["Durasi"].map(fmt_dur)),
+                     use_container_width=True, hide_index=True,
+                     column_config={"Skor puncak": st.column_config.NumberColumn(format="%.3f"),
+                                    "Nilai di puncak": st.column_config.NumberColumn(format="%.2f")})
+        st.caption("Tingkat ditentukan dari seberapa jauh skor puncak melewati threshold. "
+                   "Penyebab utama adalah fitur yang paling menyimpang selama kejadian berlangsung.")
+        lab = {r.ID: f"Kejadian {r.ID}, {r.Mulai:%d/%m/%Y %H:%M}, {r.Tingkat}" for r in events.itertuples()}
+        pick = st.selectbox("Telusuri kejadian", list(lab), format_func=lab.get)
+        r = events[events["ID"] == pick].iloc[0]
+        s0, e0 = int(r["_s"]), int(r["_e"])
+        pad = max(int(r["Titik"]) * 2, 60)
+        lo, hi = max(s0 - pad, 0), min(e0 + pad, len(df) - 1)
+        seg = df.iloc[lo:hi + 1]
+        fz = go.Figure()
+        fz.add_vrect(x0=df["timestamp"].iloc[s0], x1=df["timestamp"].iloc[e0],
+                     fillcolor=ALARM, opacity=0.12, line_width=0, layer="below")
+        fz.add_scatter(x=seg["timestamp"], y=seg["value"], mode="lines", name="Sensor",
+                       line=dict(width=1.5, color=ACCENT))
+        inside = pred[lo:hi + 1] == 1
+        fz.add_scatter(x=seg["timestamp"][inside], y=seg["value"][inside], mode="markers",
+                       name="Terdeteksi", marker=dict(color=ALARM, size=6))
+        fz.update_xaxes(type="date")
+        st.markdown(f"**{r['Penyebab utama']}.** Skor puncak {r['Skor puncak']:.3f}, "
+                    f"nilai sensor {r['Nilai di puncak']:.2f}, durasi {fmt_dur(r['Durasi'])}.")
+        st.plotly_chart(style(fz, 320), use_container_width=True, theme=None)
 with tab3:
     if has_labels:
         tabel = pd.Series(m).map(lambda v: f"{v:.3f}" if isinstance(v, float) else f"{v:,}")
@@ -220,6 +274,10 @@ with tab3:
         st.info("Analisis false alarm memerlukan label. Gunakan dataset NAB, data sintetis, atau CSV berkolom `label`.")
 
 st.write("")
-st.download_button("Unduh hasil (CSV)",
+d1, d2, _ = st.columns([1, 1, 3])
+d1.download_button("Unduh hasil (CSV)",
                    df.assign(skor_anomali=scores, anomali=pred).to_csv(index=False),
                    "hasil_deteksi_anomali.csv", "text/csv")
+d2.download_button("Unduh daftar kejadian (CSV)",
+                   events.drop(columns=["_s", "_e"]).to_csv(index=False),
+                   "kejadian_anomali.csv", "text/csv", disabled=events.empty)
