@@ -7,41 +7,49 @@ import anomaly as A
 
 st.set_page_config(page_title="Deteksi Anomali Sensor Industri", page_icon="🏭", layout="wide")
 
-# ---------- Gaya (CSS) ----------
-INK, STEEL, ALARM, AMBER = "#16222E", "#3F5B73", "#D7263D", "#F2A100"
-st.markdown(f"""
+# Palet: setiap panel membawa warna latar dan teksnya sendiri, jadi tetap terbaca di tema apa pun.
+BG, PANEL, LINE = "#0E1621", "#16212F", "#26364A"
+TEXT, MUTED = "#E6EDF5", "#8FA3B8"
+SENSOR, ALARM, AMBER = "#6CB4EE", "#FF5A5F", "#F2B134"
+
+st.markdown("""
 <style>
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap');
-html, body, [class*="css"] {{ font-family: 'IBM Plex Sans', sans-serif; }}
-.block-container {{ padding-top: 1.5rem; max-width: 1280px; }}
-header[data-testid="stHeader"] {{ background: transparent; }}
+.stApp, .stMarkdown, button, input, textarea, .hero, .kpi { font-family: 'IBM Plex Sans', sans-serif; }
+.block-container { padding-top: 1.6rem; max-width: 1280px; }
+section[data-testid="stSidebar"] { background: #0B121B; border-right: 1px solid #26364A; }
+section[data-testid="stSidebar"] h2 { font-size: 1.05rem; font-weight: 600; }
 
-.hero {{ background: {INK}; border-left: 6px solid {ALARM}; border-radius: 6px;
-         padding: 1.3rem 1.6rem; margin-bottom: 1.2rem; }}
-.hero h1 {{ margin: 0; padding: 0; color: #EDF0F3; font-size: 1.7rem; font-weight: 600; }}
-.hero p {{ margin: .4rem 0 0; color: #A9B7C4; font-size: .92rem; }}
+.hero { background: #16212F; border: 1px solid #26364A; border-left: 6px solid #FF5A5F;
+        border-radius: 6px; padding: 1.3rem 1.6rem; margin-bottom: 1.1rem; }
+.hero-t { color: #E6EDF5; font-size: 1.75rem; font-weight: 600; line-height: 1.2; }
+.hero-s { color: #8FA3B8; font-size: .92rem; margin-top: .4rem; }
+.chip { display: inline-block; border: 1px solid #26364A; border-radius: 999px; padding: .15rem .75rem;
+        margin: .7rem .4rem 0 0; color: #B9C8D8; font-size: .8rem; background: #0E1621; }
 
-div[data-testid="stMetric"] {{ background: #fff; border: 1px solid #D5DCE3;
-         border-left: 4px solid {STEEL}; border-radius: 4px; padding: .8rem 1rem; }}
-div[data-testid="stMetricValue"] {{ font-family: 'IBM Plex Mono', monospace; font-weight: 500; }}
-div[data-testid="column"]:nth-child(2) div[data-testid="stMetric"],
-div[data-testid="stColumn"]:nth-child(2) div[data-testid="stMetric"] {{ border-left-color: {ALARM}; }}
+.kpi { background: #16212F; border: 1px solid #26364A; border-top: 3px solid #6CB4EE;
+       border-radius: 6px; padding: .9rem 1.1rem; }
+.kpi-l { color: #8FA3B8; font-size: .85rem; margin-bottom: .3rem; }
+.kpi-v { color: #E6EDF5; font-family: 'IBM Plex Mono', monospace; font-size: 1.9rem;
+         font-weight: 500; line-height: 1.15; }
 
-div[data-testid="stPlotlyChart"] {{ background: #fff; border: 1px solid #D5DCE3;
-         border-radius: 4px; padding: .4rem; }}
-section[data-testid="stSidebar"] {{ border-right: 1px solid #CBD5DE; }}
-section[data-testid="stSidebar"] h2 {{ font-size: 1.05rem; font-weight: 600; }}
-button[data-baseweb="tab"] {{ font-weight: 500; }}
+div[data-testid="stPlotlyChart"] { background: #16212F; border: 1px solid #26364A;
+        border-radius: 6px; padding: .4rem; }
+button[data-baseweb="tab"] { font-weight: 500; }
 </style>
 """, unsafe_allow_html=True)
 
-st.markdown("""
-<div class="hero">
-  <h1>🏭 Deteksi Anomali Sensor Industri</h1>
-  <p>Proyek Akhir Machine Learning No. 22 · Maulana Yoga Syahputra ·
-     Isolation Forest vs One-Class SVM · Metrik: PR-AUC, Recall, F1</p>
-</div>
-""", unsafe_allow_html=True)
+hero_slot = st.empty()  # diisi setelah pilihan sidebar diketahui
+
+
+def fmt_int(n):
+    return f"{int(n):,}".replace(",", ".")
+
+
+def kpi(col, label, value, color=SENSOR):
+    col.markdown(f'<div class="kpi" style="border-top-color:{color}">'
+                 f'<div class="kpi-l">{label}</div><div class="kpi-v">{value}</div></div>',
+                 unsafe_allow_html=True)
 
 
 def segments(labels):
@@ -53,12 +61,14 @@ def segments(labels):
 def style(fig, height):
     fig.update_layout(
         height=height, margin=dict(l=10, r=10, t=10, b=10),
-        paper_bgcolor="#fff", plot_bgcolor="#fff", hovermode="x unified",
-        font=dict(family="IBM Plex Sans, sans-serif", color=INK),
-        legend=dict(orientation="h", y=1.1, x=0),
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", hovermode="x unified",
+        font=dict(family="IBM Plex Sans, sans-serif", color=TEXT),
+        legend=dict(orientation="h", y=1.1, x=0, font=dict(color=TEXT)),
+        hoverlabel=dict(bgcolor=BG, font_color=TEXT),
+        modebar=dict(bgcolor="rgba(0,0,0,0)", color=MUTED, activecolor=TEXT),
     )
-    fig.update_xaxes(gridcolor="#E6EBF0", showline=True, linecolor="#C4CED8")
-    fig.update_yaxes(gridcolor="#E6EBF0")
+    fig.update_xaxes(gridcolor=LINE, linecolor=LINE, zerolinecolor=LINE, tickfont=dict(color=MUTED))
+    fig.update_yaxes(gridcolor=LINE, linecolor=LINE, zerolinecolor=LINE, tickfont=dict(color=MUTED))
     return fig
 
 
@@ -103,17 +113,32 @@ if y is not None and y.sum() > 0 and st.sidebar.button("Pakai threshold F1 terba
     st.sidebar.success(f"Threshold F1 terbaik: {thr:.4f}")
 pred = (scores >= thr).astype(int)
 
+# ---------- Header ----------
+hero_slot.markdown(f"""
+<div class="hero">
+  <div class="hero-t">🏭 Deteksi Anomali Sensor Industri</div>
+  <div class="hero-s">Proyek Akhir Machine Learning No. 22 · Maulana Yoga Syahputra</div>
+  <span class="chip">{src}</span><span class="chip">{model}</span>
+  <span class="chip">jendela {window} titik</span><span class="chip">threshold persentil {pct:g}</span>
+</div>
+""", unsafe_allow_html=True)
+
 # ---------- Metrik ----------
-c = st.columns(4)
-c[0].metric("Jumlah titik data", f"{len(df):,}")
-c[1].metric("Titik ditandai anomali", f"{int(pred.sum()):,}")
-if y is not None and y.sum() > 0:
+has_labels = y is not None and y.sum() > 0
+if has_labels:
     m, pred = A.evaluate(y, scores, thr)
-    c[2].metric("PR-AUC", f"{m['PR-AUC']:.3f}")
-    c[3].metric("Recall / F1", f"{m['Recall']:.2f} / {m['F1']:.2f}")
+    c = st.columns(5)
+    kpi(c[0], "Jumlah titik data", fmt_int(len(df)))
+    kpi(c[1], "Ditandai anomali", fmt_int(pred.sum()), ALARM)
+    kpi(c[2], "PR-AUC", f"{m['PR-AUC']:.3f}", AMBER)
+    kpi(c[3], "Recall", f"{m['Recall']:.2f}", AMBER)
+    kpi(c[4], "F1", f"{m['F1']:.2f}", AMBER)
 else:
-    c[2].metric("Threshold", f"{thr:.3f}")
-    c[3].metric("Label", "tidak ada")
+    c = st.columns(4)
+    kpi(c[0], "Jumlah titik data", fmt_int(len(df)))
+    kpi(c[1], "Ditandai anomali", fmt_int(pred.sum()), ALARM)
+    kpi(c[2], "Threshold", f"{thr:.3f}", AMBER)
+    kpi(c[3], "Label", "tidak ada", MUTED)
 
 st.write("")
 
@@ -121,29 +146,28 @@ st.write("")
 tab1, tab2, tab3 = st.tabs(["📈 Deret waktu", "📊 Skor anomali", "🔍 Analisis false alarm"])
 with tab1:
     fig = go.Figure()
-    has_labels = y is not None and y.sum() > 0
     if has_labels:
         for s, e in segments(y)[:60]:
             fig.add_vrect(x0=df["timestamp"].iloc[s], x1=df["timestamp"].iloc[e],
-                          fillcolor=AMBER, opacity=0.2, line_width=0, layer="below")
+                          fillcolor=AMBER, opacity=0.22, line_width=0, layer="below")
         fig.add_scatter(x=[None], y=[None], mode="markers", name="Window anomali (label)",
                         marker=dict(color=AMBER, symbol="square", size=11))
     fig.add_scatter(x=df["timestamp"], y=df["value"], mode="lines", name="Sensor",
-                    line=dict(width=1.2, color=STEEL))
+                    line=dict(width=1.2, color=SENSOR))
     a = pred == 1
     fig.add_scatter(x=df["timestamp"][a], y=df["value"][a], mode="markers", name="Terdeteksi",
                     marker=dict(color=ALARM, size=5))
-    st.plotly_chart(style(fig, 460), use_container_width=True)
+    st.plotly_chart(style(fig, 460), use_container_width=True, theme=None)
 with tab2:
     fig2 = go.Figure()
     fig2.add_scatter(x=df["timestamp"], y=scores, mode="lines", name="Skor anomali",
-                     line=dict(width=1.2, color=STEEL), fill="tozeroy",
-                     fillcolor="rgba(63,91,115,0.10)")
+                     line=dict(width=1.2, color=SENSOR), fill="tozeroy",
+                     fillcolor="rgba(108,180,238,0.12)")
     fig2.add_hline(y=thr, line_dash="dash", line_color=ALARM, annotation_text="threshold",
                    annotation_font_color=ALARM)
-    st.plotly_chart(style(fig2, 400), use_container_width=True)
+    st.plotly_chart(style(fig2, 400), use_container_width=True, theme=None)
 with tab3:
-    if y is not None and y.sum() > 0:
+    if has_labels:
         tabel = pd.Series(m).map(lambda v: f"{v:.3f}" if isinstance(v, float) else f"{v:,}")
         st.dataframe(tabel.to_frame("Nilai"), use_container_width=True)
         fa = df[(pred == 1) & (y == 0)].assign(skor=scores[(pred == 1) & (y == 0)])
