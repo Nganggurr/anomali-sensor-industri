@@ -5,50 +5,70 @@ import streamlit as st
 
 import anomaly as A
 
-st.set_page_config(page_title="Deteksi Anomali Sensor Industri", page_icon="🏭", layout="wide")
+st.set_page_config(page_title="Deteksi Anomali Sensor Industri", page_icon="📟", layout="wide")
 
-# Palet: setiap panel membawa warna latar dan teksnya sendiri, jadi tetap terbaca di tema apa pun.
-BG, PANEL, LINE = "#0E1621", "#16212F", "#26364A"
-TEXT, MUTED = "#E6EDF5", "#8FA3B8"
-SENSOR, ALARM, AMBER = "#6CB4EE", "#FF5A5F", "#F2B134"
+# Palet: satu aksen biru yang tenang, merah hanya untuk alarm, kuning hanya untuk window label.
+BG, SURFACE, LINE = "#0F1419", "#151B23", "#232C37"
+TEXT, MUTED = "#E8EDF2", "#8A97A6"
+ACCENT, ALARM, AMBER = "#5B9DF0", "#F0616D", "#D9A441"
 
-st.markdown("""
+st.markdown(f"""
 <style>
-@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap');
-.stApp, .stMarkdown, button, input, textarea, .hero, .kpi { font-family: 'IBM Plex Sans', sans-serif; }
-.block-container { padding-top: 1.6rem; max-width: 1280px; }
-section[data-testid="stSidebar"] { background: #0B121B; border-right: 1px solid #26364A; }
-section[data-testid="stSidebar"] h2 { font-size: 1.05rem; font-weight: 600; }
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap');
 
-.hero { background: #16212F; border: 1px solid #26364A; border-left: 6px solid #FF5A5F;
-        border-radius: 6px; padding: 1.3rem 1.6rem; margin-bottom: 1.1rem; }
-.hero-t { color: #E6EDF5; font-size: 1.75rem; font-weight: 600; line-height: 1.2; }
-.hero-s { color: #8FA3B8; font-size: .92rem; margin-top: .4rem; }
-.chip { display: inline-block; border: 1px solid #26364A; border-radius: 999px; padding: .15rem .75rem;
-        margin: .7rem .4rem 0 0; color: #B9C8D8; font-size: .8rem; background: #0E1621; }
+html, body, .stApp, .stMarkdown, button, input, textarea, label {{
+    font-family: 'IBM Plex Sans', sans-serif;
+}}
+.stApp {{ background: {BG}; }}
+.block-container {{ padding-top: 2.2rem; padding-bottom: 3rem; max-width: 1200px; }}
+footer {{ visibility: hidden; }}
 
-.kpi { background: #16212F; border: 1px solid #26364A; border-top: 3px solid #6CB4EE;
-       border-radius: 6px; padding: .9rem 1.1rem; }
-.kpi-l { color: #8FA3B8; font-size: .85rem; margin-bottom: .3rem; }
-.kpi-v { color: #E6EDF5; font-family: 'IBM Plex Mono', monospace; font-size: 1.9rem;
-         font-weight: 500; line-height: 1.15; }
+/* Sidebar */
+section[data-testid="stSidebar"] {{ background: {BG}; border-right: 1px solid {LINE}; }}
+section[data-testid="stSidebar"] h2 {{
+    font-size: .95rem; font-weight: 600; color: {TEXT}; margin-top: 1.2rem;
+    padding-bottom: .4rem; border-bottom: 1px solid {LINE};
+}}
 
-div[data-testid="stPlotlyChart"] { background: #16212F; border: 1px solid #26364A;
-        border-radius: 6px; padding: .4rem; }
-button[data-baseweb="tab"] { font-weight: 500; }
+/* Header */
+.title {{ color: {TEXT}; font-size: 1.6rem; font-weight: 600; letter-spacing: -.01em; line-height: 1.25; }}
+.sub {{ color: {MUTED}; font-size: .9rem; margin-top: .3rem; }}
+.meta {{ display: flex; flex-wrap: wrap; gap: .4rem 1.8rem; margin: 1.1rem 0 1.6rem 0;
+         padding: .8rem 0; border-top: 1px solid {LINE}; border-bottom: 1px solid {LINE}; }}
+.meta span {{ color: {MUTED}; font-size: .82rem; }}
+.meta b {{ color: {TEXT}; font-weight: 500; margin-left: .35rem; }}
+
+/* Ringkasan angka */
+.kpi {{ padding: .2rem 0 .2rem 1.1rem; border-left: 1px solid {LINE}; }}
+.kpi-l {{ color: {MUTED}; font-size: .82rem; margin-bottom: .25rem; }}
+.kpi-v {{ color: {TEXT}; font-size: 1.85rem; font-weight: 500; line-height: 1.15;
+          font-variant-numeric: tabular-nums; letter-spacing: -.01em; }}
+
+/* Tab */
+button[data-baseweb="tab"] {{ font-weight: 500; font-size: .92rem; }}
+div[data-baseweb="tab-border"] {{ background-color: {LINE}; }}
+
+/* Grafik: tanpa kotak, menyatu dengan latar */
+div[data-testid="stPlotlyChart"] {{ padding: 0; }}
+
+/* Tombol */
+.stButton > button, .stDownloadButton > button {{
+    border-radius: 6px; border: 1px solid {LINE}; background: {SURFACE}; color: {TEXT}; font-weight: 500;
+}}
+.stButton > button:hover, .stDownloadButton > button:hover {{ border-color: {ACCENT}; color: {ACCENT}; }}
 </style>
 """, unsafe_allow_html=True)
 
-hero_slot = st.empty()  # diisi setelah pilihan sidebar diketahui
+head_slot = st.empty()  # diisi setelah pilihan sidebar diketahui
 
 
 def fmt_int(n):
     return f"{int(n):,}".replace(",", ".")
 
 
-def kpi(col, label, value, color=SENSOR):
-    col.markdown(f'<div class="kpi" style="border-top-color:{color}">'
-                 f'<div class="kpi-l">{label}</div><div class="kpi-v">{value}</div></div>',
+def kpi(col, label, value, color=TEXT):
+    col.markdown(f'<div class="kpi"><div class="kpi-l">{label}</div>'
+                 f'<div class="kpi-v" style="color:{color}">{value}</div></div>',
                  unsafe_allow_html=True)
 
 
@@ -60,20 +80,21 @@ def segments(labels):
 
 def style(fig, height):
     fig.update_layout(
-        height=height, margin=dict(l=10, r=10, t=10, b=10),
+        height=height, margin=dict(l=0, r=0, t=8, b=0),
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", hovermode="x unified",
-        font=dict(family="IBM Plex Sans, sans-serif", color=TEXT),
-        legend=dict(orientation="h", y=1.1, x=0, font=dict(color=TEXT)),
-        hoverlabel=dict(bgcolor=BG, font_color=TEXT),
+        font=dict(family="IBM Plex Sans, sans-serif", color=TEXT, size=12),
+        legend=dict(orientation="h", y=1.08, x=0, font=dict(color=MUTED, size=12)),
+        hoverlabel=dict(bgcolor=SURFACE, bordercolor=LINE, font_color=TEXT),
         modebar=dict(bgcolor="rgba(0,0,0,0)", color=MUTED, activecolor=TEXT),
     )
-    fig.update_xaxes(gridcolor=LINE, linecolor=LINE, zerolinecolor=LINE, tickfont=dict(color=MUTED))
-    fig.update_yaxes(gridcolor=LINE, linecolor=LINE, zerolinecolor=LINE, tickfont=dict(color=MUTED))
+    fig.update_xaxes(showgrid=False, linecolor=LINE, tickfont=dict(color=MUTED), zeroline=False)
+    fig.update_yaxes(gridcolor=LINE, gridwidth=1, linecolor="rgba(0,0,0,0)",
+                     tickfont=dict(color=MUTED), zeroline=False)
     return fig
 
 
 # ---------- Sidebar ----------
-st.sidebar.header("1. Data")
+st.sidebar.header("Data")
 src = st.sidebar.radio("Sumber data", ["NAB (GitHub)", "Unggah CSV", "Data sintetis"])
 y = None
 try:
@@ -93,7 +114,7 @@ except Exception as e:  # jaringan gagal dsb.
     st.warning(f"Gagal memuat data ({e}). Memakai data sintetis.")
     df, y = A.make_synthetic()
 
-st.sidebar.header("2. Model")
+st.sidebar.header("Model")
 model = st.sidebar.selectbox("Algoritma", ["Isolation Forest", "One-Class SVM"])
 window = st.sidebar.slider("Jendela rolling (titik data)", 5, 100, 24,
                            help="Makin besar, fitur rata-rata dan simpangan makin halus.")
@@ -104,7 +125,7 @@ with st.spinner("Melatih model..."):
     feats = A.build_features(df["value"], window)
     scores = A.score_anomaly(feats, model, cont)
 
-st.sidebar.header("3. Threshold")
+st.sidebar.header("Threshold")
 pct = st.sidebar.slider("Persentil skor sebagai threshold", 80.0, 99.9, 95.0, 0.1,
                         help="Titik dengan skor di atas threshold ditandai anomali.")
 thr = float(np.percentile(scores, pct))
@@ -114,12 +135,14 @@ if y is not None and y.sum() > 0 and st.sidebar.button("Pakai threshold F1 terba
 pred = (scores >= thr).astype(int)
 
 # ---------- Header ----------
-hero_slot.markdown(f"""
-<div class="hero">
-  <div class="hero-t">🏭 Deteksi Anomali Sensor Industri</div>
-  <div class="hero-s">Proyek Akhir Machine Learning No. 22 · Maulana Yoga Syahputra</div>
-  <span class="chip">{src}</span><span class="chip">{model}</span>
-  <span class="chip">jendela {window} titik</span><span class="chip">threshold persentil {pct:g}</span>
+head_slot.markdown(f"""
+<div class="title">Deteksi Anomali Sensor Industri</div>
+<div class="sub">Proyek Akhir Machine Learning No. 22 · Maulana Yoga Syahputra</div>
+<div class="meta">
+  <span>Sumber<b>{src}</b></span>
+  <span>Model<b>{model}</b></span>
+  <span>Jendela<b>{window} titik</b></span>
+  <span>Threshold<b>persentil {pct:g}</b></span>
 </div>
 """, unsafe_allow_html=True)
 
@@ -130,41 +153,41 @@ if has_labels:
     c = st.columns(5)
     kpi(c[0], "Jumlah titik data", fmt_int(len(df)))
     kpi(c[1], "Ditandai anomali", fmt_int(pred.sum()), ALARM)
-    kpi(c[2], "PR-AUC", f"{m['PR-AUC']:.3f}", AMBER)
-    kpi(c[3], "Recall", f"{m['Recall']:.2f}", AMBER)
-    kpi(c[4], "F1", f"{m['F1']:.2f}", AMBER)
+    kpi(c[2], "PR-AUC", f"{m['PR-AUC']:.3f}")
+    kpi(c[3], "Recall", f"{m['Recall']:.2f}")
+    kpi(c[4], "F1", f"{m['F1']:.2f}")
 else:
     c = st.columns(4)
     kpi(c[0], "Jumlah titik data", fmt_int(len(df)))
     kpi(c[1], "Ditandai anomali", fmt_int(pred.sum()), ALARM)
-    kpi(c[2], "Threshold", f"{thr:.3f}", AMBER)
+    kpi(c[2], "Threshold", f"{thr:.3f}")
     kpi(c[3], "Label", "tidak ada", MUTED)
 
 st.write("")
 
 # ---------- Grafik ----------
-tab1, tab2, tab3 = st.tabs(["📈 Deret waktu", "📊 Skor anomali", "🔍 Analisis false alarm"])
+tab1, tab2, tab3 = st.tabs(["Deret waktu", "Skor anomali", "Analisis false alarm"])
 with tab1:
     fig = go.Figure()
     if has_labels:
         for s, e in segments(y)[:60]:
             fig.add_vrect(x0=df["timestamp"].iloc[s], x1=df["timestamp"].iloc[e],
-                          fillcolor=AMBER, opacity=0.22, line_width=0, layer="below")
+                          fillcolor=AMBER, opacity=0.16, line_width=0, layer="below")
         fig.add_scatter(x=[None], y=[None], mode="markers", name="Window anomali (label)",
-                        marker=dict(color=AMBER, symbol="square", size=11))
+                        marker=dict(color=AMBER, symbol="square", size=10, opacity=0.6))
     fig.add_scatter(x=df["timestamp"], y=df["value"], mode="lines", name="Sensor",
-                    line=dict(width=1.2, color=SENSOR))
+                    line=dict(width=1.3, color=ACCENT))
     a = pred == 1
     fig.add_scatter(x=df["timestamp"][a], y=df["value"][a], mode="markers", name="Terdeteksi",
-                    marker=dict(color=ALARM, size=5))
+                    marker=dict(color=ALARM, size=5, opacity=0.9))
     st.plotly_chart(style(fig, 460), use_container_width=True, theme=None)
 with tab2:
     fig2 = go.Figure()
     fig2.add_scatter(x=df["timestamp"], y=scores, mode="lines", name="Skor anomali",
-                     line=dict(width=1.2, color=SENSOR), fill="tozeroy",
-                     fillcolor="rgba(108,180,238,0.12)")
-    fig2.add_hline(y=thr, line_dash="dash", line_color=ALARM, annotation_text="threshold",
-                   annotation_font_color=ALARM)
+                     line=dict(width=1.3, color=ACCENT), fill="tozeroy",
+                     fillcolor="rgba(91,157,240,0.10)")
+    fig2.add_hline(y=thr, line_dash="dash", line_width=1, line_color=ALARM,
+                   annotation_text="threshold", annotation_font_color=ALARM)
     st.plotly_chart(style(fig2, 400), use_container_width=True, theme=None)
 with tab3:
     if has_labels:
@@ -178,6 +201,6 @@ with tab3:
         st.info("Analisis false alarm memerlukan label. Gunakan dataset NAB, data sintetis, atau CSV berkolom `label`.")
 
 st.write("")
-st.download_button("⬇️ Unduh hasil (CSV)",
+st.download_button("Unduh hasil (CSV)",
                    df.assign(skor_anomali=scores, anomali=pred).to_csv(index=False),
                    "hasil_deteksi_anomali.csv", "text/csv")
