@@ -7,10 +7,10 @@ import anomaly as A
 
 st.set_page_config(page_title="Deteksi Anomali Sensor Industri", page_icon="📟", layout="wide")
 
-# Palet: satu aksen biru yang tenang, merah hanya untuk alarm, kuning hanya untuk window label.
-BG, SURFACE, LINE = "#0F1419", "#151B23", "#232C37"
-TEXT, MUTED = "#E8EDF2", "#8A97A6"
-ACCENT, ALARM, AMBER = "#5B9DF0", "#F0616D", "#D9A441"
+# Palet terang: satu aksen biru yang tenang, merah hanya untuk alarm, kuning hanya untuk window label.
+BG, SURFACE, LINE = "#FFFFFF", "#F6F8FA", "#E3E8EE"
+TEXT, MUTED = "#1F2933", "#6B7785"
+ACCENT, ALARM, AMBER = "#2F6FDE", "#D93B4A", "#E0A526"
 
 st.markdown(f"""
 <style>
@@ -19,12 +19,14 @@ st.markdown(f"""
 html, body, .stApp, .stMarkdown, button, input, textarea, label {{
     font-family: 'IBM Plex Sans', sans-serif;
 }}
-.stApp {{ background: {BG}; }}
+.stApp {{ background: {BG}; color: {TEXT}; }}
+.stApp p, .stApp label, .stApp h1, .stApp h2, .stApp h3 {{ color: {TEXT}; }}
+header[data-testid="stHeader"] {{ background: {BG}; }}
 .block-container {{ padding-top: 2.2rem; padding-bottom: 3rem; max-width: 1200px; }}
 footer {{ visibility: hidden; }}
 
 /* Sidebar */
-section[data-testid="stSidebar"] {{ background: {BG}; border-right: 1px solid {LINE}; }}
+section[data-testid="stSidebar"] {{ background: {SURFACE}; border-right: 1px solid {LINE}; }}
 section[data-testid="stSidebar"] h2 {{
     font-size: .95rem; font-weight: 600; color: {TEXT}; margin-top: 1.2rem;
     padding-bottom: .4rem; border-bottom: 1px solid {LINE};
@@ -47,13 +49,15 @@ section[data-testid="stSidebar"] h2 {{
 /* Tab */
 button[data-baseweb="tab"] {{ font-weight: 500; font-size: .92rem; }}
 div[data-baseweb="tab-border"] {{ background-color: {LINE}; }}
+div[data-baseweb="tab-highlight"] {{ background-color: {ACCENT}; }}
+button[data-baseweb="tab"][aria-selected="true"] {{ color: {ACCENT}; }}
 
 /* Grafik: tanpa kotak, menyatu dengan latar */
 div[data-testid="stPlotlyChart"] {{ padding: 0; }}
 
 /* Tombol */
 .stButton > button, .stDownloadButton > button {{
-    border-radius: 6px; border: 1px solid {LINE}; background: {SURFACE}; color: {TEXT}; font-weight: 500;
+    border-radius: 6px; border: 1px solid {LINE}; background: {BG}; color: {TEXT}; font-weight: 500;
 }}
 .stButton > button:hover, .stDownloadButton > button:hover {{ border-color: {ACCENT}; color: {ACCENT}; }}
 </style>
@@ -80,16 +84,16 @@ def segments(labels):
 
 def style(fig, height):
     fig.update_layout(
-        height=height, margin=dict(l=0, r=0, t=8, b=0),
+        height=height, margin=dict(l=10, r=10, t=8, b=10),
         paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", hovermode="x unified",
         font=dict(family="IBM Plex Sans, sans-serif", color=TEXT, size=12),
         legend=dict(orientation="h", y=1.08, x=0, font=dict(color=MUTED, size=12)),
         hoverlabel=dict(bgcolor=SURFACE, bordercolor=LINE, font_color=TEXT),
         modebar=dict(bgcolor="rgba(0,0,0,0)", color=MUTED, activecolor=TEXT),
     )
-    fig.update_xaxes(showgrid=False, linecolor=LINE, tickfont=dict(color=MUTED), zeroline=False)
+    fig.update_xaxes(showgrid=False, linecolor=LINE, tickfont=dict(color=MUTED), zeroline=False, automargin=True)
     fig.update_yaxes(gridcolor=LINE, gridwidth=1, linecolor="rgba(0,0,0,0)",
-                     tickfont=dict(color=MUTED), zeroline=False)
+                     tickfont=dict(color=MUTED), zeroline=False, automargin=True)
     return fig
 
 
@@ -172,7 +176,7 @@ with tab1:
     if has_labels:
         for s, e in segments(y)[:60]:
             fig.add_vrect(x0=df["timestamp"].iloc[s], x1=df["timestamp"].iloc[e],
-                          fillcolor=AMBER, opacity=0.16, line_width=0, layer="below")
+                          fillcolor=AMBER, opacity=0.20, line_width=0, layer="below")
         fig.add_scatter(x=[None], y=[None], mode="markers", name="Window anomali (label)",
                         marker=dict(color=AMBER, symbol="square", size=10, opacity=0.6))
     fig.add_scatter(x=df["timestamp"], y=df["value"], mode="lines", name="Sensor",
@@ -185,7 +189,7 @@ with tab2:
     fig2 = go.Figure()
     fig2.add_scatter(x=df["timestamp"], y=scores, mode="lines", name="Skor anomali",
                      line=dict(width=1.3, color=ACCENT), fill="tozeroy",
-                     fillcolor="rgba(91,157,240,0.10)")
+                     fillcolor="rgba(47,111,222,0.08)")
     fig2.add_hline(y=thr, line_dash="dash", line_width=1, line_color=ALARM,
                    annotation_text="threshold", annotation_font_color=ALARM)
     st.plotly_chart(style(fig2, 400), use_container_width=True, theme=None)
