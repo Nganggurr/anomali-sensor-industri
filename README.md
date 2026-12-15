@@ -1,4 +1,4 @@
-# Deteksi Anomali Sensor Industri (Proyek Akhir ML No. 22)
+# Deteksi Anomali Sensor Industri 
 Dataset: Numenta Anomaly Benchmark (NAB). Model: Isolation Forest, One-Class SVM.
 
 ## Jalankan lokal
