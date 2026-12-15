@@ -110,8 +110,21 @@ try:
         if up is None:
             st.info("Unggah CSV dengan kolom `timestamp` dan `value` (kolom `label` opsional).")
             st.stop()
-        df = pd.read_csv(up, parse_dates=["timestamp"])
-        y = df["label"].to_numpy() if "label" in df else None
+        df = pd.read_csv(up)
+        if not {"timestamp", "value"} <= set(df.columns):
+            st.error("CSV harus memiliki kolom `timestamp` dan `value`.")
+            st.stop()
+        df["timestamp"] = pd.to_datetime(df["timestamp"], errors="coerce")
+        df["value"] = pd.to_numeric(df["value"], errors="coerce")
+        y = df["label"].fillna(0).astype(int).to_numpy() if "label" in df else None
+        ok = (df["timestamp"].notna() & df["value"].notna()).to_numpy()
+        if not ok.all():
+            st.sidebar.warning(f"{int((~ok).sum())} baris dibuang karena timestamp atau value tidak valid.")
+        df = df[ok].reset_index(drop=True)
+        y = y[ok] if y is not None else None
+        if df.empty:
+            st.error("Tidak ada baris valid. Periksa format kolom `timestamp` (contoh: 2024-01-01 00:05:00) dan `value` (angka).")
+            st.stop()
     else:
         df, y = A.make_synthetic()
 except Exception as e:  # jaringan gagal dsb.
@@ -177,13 +190,14 @@ with tab1:
         for s, e in segments(y)[:60]:
             fig.add_vrect(x0=df["timestamp"].iloc[s], x1=df["timestamp"].iloc[e],
                           fillcolor=AMBER, opacity=0.20, line_width=0, layer="below")
-        fig.add_scatter(x=[None], y=[None], mode="markers", name="Window anomali (label)",
+        fig.add_scatter(x=[df["timestamp"].iloc[0]], y=[None], mode="markers", name="Window anomali (label)",
                         marker=dict(color=AMBER, symbol="square", size=10, opacity=0.6))
     fig.add_scatter(x=df["timestamp"], y=df["value"], mode="lines", name="Sensor",
                     line=dict(width=1.3, color=ACCENT))
     a = pred == 1
     fig.add_scatter(x=df["timestamp"][a], y=df["value"][a], mode="markers", name="Terdeteksi",
                     marker=dict(color=ALARM, size=5, opacity=0.9))
+    fig.update_xaxes(type="date")
     st.plotly_chart(style(fig, 460), use_container_width=True, theme=None)
 with tab2:
     fig2 = go.Figure()
@@ -192,6 +206,7 @@ with tab2:
                      fillcolor="rgba(47,111,222,0.08)")
     fig2.add_hline(y=thr, line_dash="dash", line_width=1, line_color=ALARM,
                    annotation_text="threshold", annotation_font_color=ALARM)
+    fig2.update_xaxes(type="date")
     st.plotly_chart(style(fig2, 400), use_container_width=True, theme=None)
 with tab3:
     if has_labels:
